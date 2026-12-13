@@ -4,6 +4,7 @@ import { useGame } from '../store/gameStore';
 import { useInteraction } from '../store/interaction';
 import { ITEMS } from '../game/content';
 import { Icon, ItemIcon } from './Icons';
+import { worldFor } from '../scene/World';
 
 function formatTime(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -26,6 +27,8 @@ export function HUD() {
   const openInspect = useGame((s) => s.openInspect);
   const target = useInteraction((s) => s.target);
   const locked = useInteraction((s) => s.locked);
+  const playerPos = useInteraction((s) => s.playerPos);
+  const playerYaw = useInteraction((s) => s.playerYaw);
   const [now, setNow] = useState(Date.now());
   const level = getLevel(levelId);
 
@@ -35,7 +38,35 @@ export function HUD() {
   }, []);
 
   const done = level.puzzles.filter((p) => solved[p.id]).length;
-  const current = level.puzzles.find((p) => !solved[p.id]);
+  const tracked = useGame((s) => s.trackedPuzzle);
+  const current = level.puzzles.find((p) => p.id === tracked && !solved[p.id]) ?? level.puzzles.find((p) => !solved[p.id]);
+  const world = worldFor(levelId);
+  const guide =
+    !current
+      ? world.interactables.find((i) => i.kind === 'exit') ?? null
+      : world.interactables.find((i) => i.puzzleId === current.id) ?? null;
+  const guideZone = guide
+    ? world.zones.find(
+        (z) => Math.abs(guide.pos[0] - z.x) < z.w / 2 && Math.abs(guide.pos[2] - z.z) < z.d / 2,
+      )?.name ?? current?.subtitle
+    : null;
+  const dx = guide ? guide.pos[0] - playerPos[0] : 0;
+  const dz = guide ? guide.pos[2] - playerPos[2] : 0;
+  const guideDist = Math.hypot(dx, dz);
+  const sanity = useGame((s) => s.sanity);
+  const loopEndsAt = useGame((s) => s.loopEndsAt);
+  const flashlight = useGame((s) => s.flashlight);
+  const micLevel = useGame((s) => s.micLevel);
+  const [loopLeft, setLoopLeft] = useState(0);
+  useEffect(() => {
+    if (!loopEndsAt) { setLoopLeft(0); return; }
+    const t = window.setInterval(() => setLoopLeft(Math.max(0, loopEndsAt - Date.now())), 250);
+    return () => window.clearInterval(t);
+  }, [loopEndsAt]);
+  const wantYaw = Math.atan2(-dx, -dz);
+  let rel = wantYaw - playerYaw;
+  while (rel > Math.PI) rel -= Math.PI * 2;
+  while (rel < -Math.PI) rel += Math.PI * 2;
   const itemSlots = Array.from(new Set(['bottle', 'ticket', 'book', ...inventory])).slice(0, 4);
 
   return (
@@ -52,12 +83,29 @@ export function HUD() {
             <i key={p.id} className={solved[p.id] ? 'on' : ''} />
           ))}
         </div>
+        {guide && (
+          <div className="hud-tracker">
+            <span className="arrow" style={{ transform: `rotate(${(-rel * 180) / Math.PI}deg)` }}>➤</span>
+            <span>
+              {done >= level.puzzles.length ? 'EXIT' : 'TRACKING'} · {guideZone} · {Math.max(1, Math.round(guideDist))}m
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="hud-levelname">
         <span>FLOOR {String(level.id).padStart(2, '0')}</span> · {level.name}
       </div>
       <div className="hud-timer">{formatTime(now - startedAt)} · {done}/{level.puzzles.length} SOLVED</div>
+      {loopLeft > 0 && <div className="loop-timer">FLOOR RESET · {formatTime(loopLeft)}</div>}
+      {flashlight && <div className="flash-indicator">FLASHLIGHT</div>}
+      {micLevel > 0.55 && <div className="mic-alert">NOISE DETECTED · PANIC CAN HEAR YOU</div>}
+      {sanity < 100 && (
+        <div className="sanity-meter">
+          <span>SANITY</span>
+          <div className="track"><div className="fill" style={{ width: `${sanity}%` }} /></div>
+        </div>
+      )}
 
       <div className="hud-buttons">
         <button className="icon-btn" title="Inventory (TAB)" onClick={() => openPanel('inventory')}>

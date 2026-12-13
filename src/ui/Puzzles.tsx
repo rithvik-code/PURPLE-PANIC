@@ -22,6 +22,8 @@ function PuzzleFrame({
   const revealHint = useGame((s) => s.revealHint);
   const level = getLevel(useGame((s) => s.levelId));
   const hints = hintsRevealed[puzzle.id] ?? 0;
+  const [lit, setLit] = useState(!puzzle.blackout);
+  useEffect(() => setLit(!puzzle.blackout), [puzzle.id, puzzle.blackout]);
   return (
     <div className="overlay" style={{ zIndex: 26 }}>
       <div className={`puzzle ${shake ? 'shake' : ''}`}>
@@ -40,7 +42,23 @@ function PuzzleFrame({
           </button>
         </div>
         {puzzle.type !== 'wheel' && <p className="puzzle-prompt">{puzzle.prompt}</p>}
-        <div className="puzzle-body">{children}</div>
+        {puzzle.blackout && !lit ? (
+          <div className="blackout-cover">
+            <p>The lights are out. The writing is invisible. Listen.</p>
+            <button
+              className="btn primary"
+              onClick={() => {
+                setLit(true);
+                audio.sfx('whisper');
+                [440, 523, 392, 659].forEach((f, i) => window.setTimeout(() => audio.tone(f, 0.5, 'sine'), i * 620));
+              }}
+            >
+              Listen to the room
+            </button>
+          </div>
+        ) : (
+          <div className="puzzle-body">{children}</div>
+        )}
         {error && <div style={{ color: '#ff8ab8', fontSize: 12, letterSpacing: '.08em', marginTop: 10 }}>{error}</div>}
         {hints > 0 && (
           <div className="hint-drawer">
@@ -191,6 +209,16 @@ function SequencePuzzle({ puzzle }: { puzzle: PuzzleDef }) {
           </button>
           <button className="btn small ghost" onClick={() => setSeq([])}>
             Reset
+          </button>
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              (puzzle.solution as number[]).forEach((idx, i) =>
+                window.setTimeout(() => audio.tone(puzzle.options?.[idx]?.tone ?? 300, 0.42, 'triangle'), i * 480),
+              );
+            }}
+          >
+            Play house music
           </button>
         </>
       }

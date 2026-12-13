@@ -13,6 +13,37 @@ export type LevelAudio = {
 const NOTE = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
 class AudioEngine {
+  cloneBuffer: AudioBuffer | null = null;
+  cloneUrl: string | null = null;
+
+  async setClone(blob: Blob) {
+    try {
+      const ctx = this.ctx;
+      if (!ctx) return false;
+      const buf = await blob.arrayBuffer();
+      this.cloneBuffer = await ctx.decodeAudioData(buf.slice(0));
+      if (this.cloneUrl) URL.revokeObjectURL(this.cloneUrl);
+      this.cloneUrl = URL.createObjectURL(blob);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  playClone(rate = 0.62) {
+    const ctx = this.ctx;
+    if (!ctx || !this.cloneBuffer) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = this.cloneBuffer;
+    src.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.55;
+    src.connect(gain);
+    gain.connect(this.master ?? ctx.destination);
+    src.start();
+    return true;
+  }
+
   ctx: AudioContext | null = null;
   master!: GainNode;
   musicBus!: GainNode;

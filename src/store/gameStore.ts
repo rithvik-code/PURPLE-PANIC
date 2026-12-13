@@ -8,6 +8,7 @@ import type {
   Settings,
 } from '../game/types';
 import { getLevel } from '../game/levels';
+import { useInteraction } from './interaction';
 import { ACHIEVEMENTS, COMBINE_RECIPES, ITEMS } from '../game/content';
 import { audio } from '../game/audio';
 import {
@@ -20,8 +21,20 @@ import {
   saveSettings,
 } from '../game/save';
 import { PanicDirector, panicLine, type PanicCategory } from '../game/panic';
+import {
+  loadMeta,
+  metaCache,
+  recordFailure,
+  recordStat,
+  rememberGhost,
+  emptyMeta,
+  resetMeta,
+  updateMeta,
+  type Meta,
+} from '../game/meta';
 
 export type Mode = 'boot' | 'menu' | 'levelselect' | 'cinematic' | 'playing' | 'results' | 'credits' | 'achievements';
+export type ExtraView = 'name' | 'museum' | 'ledger' | 'call' | 'idle' | 'photo' | 'album' | 'ngplus' | 'remote' | 'coop' | null;
 export type Panel = 'inventory' | 'phone' | 'journal' | 'settings' | 'pause' | 'achievements' | 'credits' | 'help' | null;
 
 type Subtitle = { speaker: string; text: string; at: number; tone?: 'panic' | 'npc' | 'system' } | null;
@@ -54,7 +67,7 @@ export interface GameState {
   dialogue: DialogueState;
   activeItemId: string | null;
   panel: Panel;
-  phoneTab: 'camera' | 'qr' | 'messages' | 'map' | 'recordings' | 'panic';
+  phoneTab: 'camera' | 'qr' | 'messages' | 'map' | 'recordings' | 'panic' | 'remote';
   subtitle: Subtitle;
   toast: string | null;
   panicEvent: { title: string; text: string; kind: string } | null;
@@ -67,6 +80,25 @@ export interface GameState {
   daily: boolean;
   scanResult: string | null;
   visitedZones: string[];
+  trackedPuzzle: string | null;
+  meta: Meta;
+  extra: ExtraView;
+  call: { line: string; at: number } | null;
+  callCooldown: number;
+  loopEndsAt: number;
+  chase: boolean;
+  chaseEndsAt: number;
+  flashlight: boolean;
+  photoMode: boolean;
+  sanity: number;
+  micLevel: number;
+  coop: boolean;
+  teleport: { x: number; z: number; yaw: number; key: number } | null;
+  breakFx: number;
+  breakAt: [number, number, number] | null;
+  runMood: number;
+  idleAt: number;
+  lastSeenGap: number;
 
   init: () => Promise<void>;
   activateAudio: () => Promise<void>;
@@ -103,6 +135,26 @@ export interface GameState {
   dismissEvent: () => void;
   scanQR: (code: string) => void;
   visitZone: (name: string) => void;
+  trackPuzzle: (id: string | null) => void;
+  openExtra: (v: ExtraView) => void;
+  closeExtra: () => void;
+  setName: (name: string) => void;
+  addFailure: (puzzleId: string, title: string) => void;
+  startCall: (force?: boolean) => void;
+  answerCall: () => void;
+  endCall: () => void;
+  addPhoto: (dataUrl: string) => void;
+  toggleFlashlight: () => void;
+  togglePhotoMode: () => void;
+  toggleCoop: () => void;
+  breakGlass: (pos: [number, number, number], label: string) => void;
+  startChase: () => void;
+  endChase: () => void;
+  setSanity: (v: number) => void;
+  setMic: (v: number) => void;
+  teleportTo: (x: number, z: number, yaw?: number) => void;
+  saveGhost: (path: number[][]) => void;
+  beginNewGamePlus: () => void;
   persist: () => void;
   resetAllProgress: () => Promise<void>;
   addItem: (id: string) => void;
@@ -172,12 +224,35 @@ export const useGame = create<GameState>((set, get) => ({
   daily: false,
   scanResult: null,
   visitedZones: [],
+  trackedPuzzle: null,
+  meta: emptyMetaForStore(),
+  extra: null,
+  call: null,
+  callCooldown: 0,
+  loopEndsAt: 0,
+  chase: false,
+  chaseEndsAt: 0,
+  flashlight: false,
+  photoMode: false,
+  sanity: 100,
+  micLevel: 0,
+  coop: false,
+  teleport: null,
+  breakFx: 0,
+  breakAt: null,
+  runMood: 0,
+  idleAt: 0,
+  lastSeenGap: 0,
 
   init: async () => {
     const [progress, settings] = await Promise.all([loadProgress(), loadSettings()]);
     audio.setVolumes(settings);
     const isMobile = (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 1200) || window.innerWidth < 820;
+    const meta = loadMeta();
+    const gap = Math.max(0, Date.now() - meta.lastSeen);
     set({
+      meta,
+      lastSeenGap: gap,
       progress,
       settings,
       hydrated: true,
@@ -197,6 +272,10 @@ export const useGame = create<GameState>((set, get) => ({
 
   startNewGame: () => {
     audio.sfx('ui');
+    if (!get().meta.name) {
+      set({ extra: 'name' });
+      return;
+    }
     const progress = emptyProgress();
     set({
       progress,
@@ -210,6 +289,7 @@ export const useGame = create<GameState>((set, get) => ({
       levelId: 1,
       mode: 'cinematic',
       panel: null,
+      extra: null,
     });
     get().persist();
   },
@@ -261,11 +341,27 @@ export const useGame = create<GameState>((set, get) => ({
       subtitle: null,
       panicEvent: null,
       visitedZones: [],
+      trackedPuzzle: null,
       scanResult: null,
+      flashlight: false,
+      photoMode: false,
+      coop: false,
     });
     audio.sfx('portal');
     audio.startAmbience(level.key as never);
-    audio.startMusic(level.music);
+    const mood = get().meta.stats.attempts > 8 ? 1.08 : get().meta.stats.solved > 12 ? 0.94 : 1;
+    audio.startMusic({ ...level.music, tempo: Math.round(level.music.tempo * mood) });
+    set({
+      extra: null,
+      call: null,
+      callCooldown: Date.now() + 45000,
+      loopEndsAt: id === 7 ? Date.now() + 180000 : 0,
+      chase: false,
+      chaseEndsAt: 0,
+      sanity: 100,
+      runMood: Math.min(1, get().meta.stats.attempts / 20),
+      idleAt: Date.now(),
+    });
     // intro lines arrive over the first seconds so they feel like the building talking
     level.panicIntro.slice(0, 2).forEach((line, i) => {
       const t = window.setTimeout(() => {
@@ -346,6 +442,12 @@ export const useGame = create<GameState>((set, get) => ({
     if (hints === 0 && s.daily !== true) unlock('no-hints');
     if (s.flags['used-purple-secret']) unlock('unseen');
     if (progress.endings.length >= 3) unlock('all-endings');
+    const nextMeta = updateMeta((m) => {
+      m.stats.levels += 1;
+      if (ending && !m.endings.includes(ending)) m.endings.push(ending);
+      m.ngPlus = level.puzzles[level.puzzles.length - 1]?.rewardItem ?? m.ngPlus;
+    });
+    set({ meta: nextMeta });
     progress.endings = Array.from(new Set(progress.endings));
     progress.achievements = Array.from(new Set(progress.achievements));
     saveProgress(progress);
@@ -398,6 +500,30 @@ export const useGame = create<GameState>((set, get) => ({
       if (def.clue) addJournal(set, get, def.clue);
       audio.playAt('chime', def.pos, { pos: [0, 1.6, 0] });
       get().persist();
+      return;
+    }
+    if (def.kind === 'ledger' || def.kind === 'museum' || def.kind === 'photo') {
+      s.openExtra(def.kind === 'photo' ? 'album' : def.kind === 'museum' ? 'museum' : 'ledger');
+      audio.sfx('paper');
+      return;
+    }
+    if (def.kind === 'break') {
+      s.breakGlass(def.pos, def.label);
+      if (def.clue) addJournal(set, get, def.clue);
+      return;
+    }
+    if (def.kind === 'call') {
+      s.startCall(true);
+      return;
+    }
+    if (def.fake) {
+      s.teleportTo(0.6, 4.2, 0);
+      updateMeta((m) => { m.stats.fakeExits += 1; });
+      set({ meta: metaCache() });
+      audio.sfx('fail');
+      s.sayPanic('blockedExit', {
+        custom: `That exit was decorative. I did tell you. You are back where you started, ${s.meta.name || 'guest'}.`,
+      });
       return;
     }
     if (def.kind === 'puzzle' && def.puzzleId) {
@@ -483,6 +609,8 @@ export const useGame = create<GameState>((set, get) => ({
     if (!puzzle) return false;
     if (!answerIsCorrect(puzzle, answer)) {
       audio.sfx('fail');
+      recordFailure(s.levelId, id, puzzle.title);
+      set({ meta: metaCache(), runMood: Math.min(1, metaCache().stats.attempts / 18) });
       s.sayPanic('wrong');
       return false;
     }
@@ -492,6 +620,8 @@ export const useGame = create<GameState>((set, get) => ({
       flags: { ...st.flags, [id]: true, ...(puzzle.rewardFlag ? { [puzzle.rewardFlag]: true } : {}) },
       activePuzzleId: null,
     }));
+    recordStat('solved');
+    set({ meta: metaCache() });
     if (puzzle.rewardItem) get().addItem(puzzle.rewardItem);
     addJournal(set, get, puzzle.successText);
     if (puzzle.purpleClue) addJournal(set, get, 'Purple trace: ' + puzzle.purpleClue);
@@ -506,6 +636,9 @@ export const useGame = create<GameState>((set, get) => ({
       set({ ending: end });
       window.setTimeout(() => get().completeLevel(end), 1600);
       return true;
+    }
+    if (id === 'l8-core') {
+      window.setTimeout(() => get().startChase(), 1400);
     }
     if (level.panicEvent && level.panicEvent.afterPuzzle === id) {
       window.setTimeout(() => {
@@ -528,6 +661,8 @@ export const useGame = create<GameState>((set, get) => ({
     const current = s.hintsRevealed[id] ?? 0;
     if (current >= 3) return;
     set({ hintsRevealed: { ...s.hintsRevealed, [id]: current + 1 } });
+    recordStat('hints');
+    set({ meta: metaCache() });
     audio.sfx('hint');
     s.sayPanic('hint');
   },
@@ -727,10 +862,19 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   sayPanic: (category, opts) => {
-    const line = director.say(category, { force: opts?.force, custom: opts?.custom });
+    const state = get();
+    let line = director.say(category, { force: opts?.force, custom: opts?.custom });
     if (!line) return;
-    get().sayLine('PANIC', line, 'panic');
+    if (state.meta.name && Math.random() < 0.18 && !opts?.custom) {
+      line = line.replace(/guest/i, state.meta.name);
+    }
+    if (state.meta.stats.attempts >= 3 && Math.random() < 0.16) {
+      line = line.replace(/\.$/, `, ${state.meta.name || 'guest'}.`);
+    }
+    const lie = Math.random() < 0.12;
+    get().sayLine('PANIC', lie ? line.replace(/\d+/g, (n) => String((Number(n) + 1) % 10)) : line, 'panic');
     if (get().settings.voice && get().audioReady) {
+      if (get().meta.voiceCloned && Math.random() < 0.45) audio.playClone(0.6);
       audio.speak(line, { pitch: 0.58, rate: 0.92 });
     }
     audio.duckForVoice(true);
@@ -781,7 +925,156 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   visitZone: (name) => {
-    set((st) => (st.visitedZones.includes(name) ? st : { visitedZones: [...st.visitedZones, name] }));
+    const st = get();
+    if (st.call) {
+      set({ call: null, extra: st.extra === 'call' ? null : st.extra });
+      st.notify('Call dropped');
+    }
+    set((x) => (x.visitedZones.includes(name) ? x : { visitedZones: [...x.visitedZones, name] }));
+  },
+
+  trackPuzzle: (id) => {
+    set({ trackedPuzzle: id });
+    get().notify(id ? 'Objective tracked. Follow the purple beacon.' : 'Tracking cleared');
+    audio.sfx('ui');
+  },
+
+  openExtra: (v) => {
+    set({ extra: v, panel: null, purple: false });
+    if (v === 'museum') updateMeta((m) => { m.museumSeen = true; });
+    audio.sfx('paper');
+  },
+
+  closeExtra: () => set({ extra: null }),
+
+  setName: (name) => {
+    const clean = name.trim().slice(0, 24).replace(/[<>]/g, '') || 'Guest';
+    const meta = updateMeta((m) => { m.name = clean; });
+    set({ meta, extra: null });
+    get().notify(`Registered as ${clean}`);
+    audio.sfx('success');
+  },
+
+  addFailure: (puzzleId, title) => {
+    recordFailure(get().levelId, puzzleId, title);
+    set({ meta: metaCache() });
+  },
+
+  startCall: (force = false) => {
+    const s = get();
+    if (s.call) return;
+    if (!force && Date.now() < s.callCooldown) return;
+    if (s.mode !== 'playing' || s.panel || s.activePuzzleId) return;
+    const lines = [
+      `Hello, ${s.meta.name || 'guest'}. This is PANIC. I am calling from inside the building. Do not ask how.`,
+      'I am required to inform you that you are being observed. I am also required to enjoy it.',
+      `You have failed ${s.meta.stats.attempts} times. I have a room for that now. It is called the Failure Museum.`,
+    ];
+    set({ call: { line: lines[Math.floor(Math.random() * lines.length)], at: Date.now() }, callCooldown: Date.now() + 120000 });
+    audio.sfx('ring');
+    audio.speak('Incoming call from PANIC', { pitch: 0.6, rate: 0.95 });
+  },
+
+  answerCall: () => {
+    const s = get();
+    if (!s.call) return;
+    set({ extra: 'call' });
+    audio.sfx('ui');
+    s.sayLine('PANIC', s.call.line, 'panic');
+    if (s.settings.voice) audio.speak(s.call.line, { pitch: 0.58, rate: 0.9 });
+  },
+
+  endCall: () => {
+    set({ call: null, extra: null });
+    audio.sfx('uiBack');
+    get().sayPanic('phone', { force: true, custom: 'Call ended. I will remember this.' });
+  },
+
+  addPhoto: (dataUrl) => {
+    const meta = updateMeta((m) => { m.photos = [...m.photos, dataUrl].slice(-6); });
+    set({ meta });
+    get().notify('Photo saved to the guest album');
+    audio.sfx('camera');
+  },
+
+  toggleFlashlight: () => {
+    const on = !get().flashlight;
+    set({ flashlight: on });
+    audio.sfx('switch');
+    get().notify(on ? 'Phone flashlight on' : 'Phone flashlight off');
+  },
+
+  togglePhotoMode: () => {
+    const on = !get().photoMode;
+    set({ photoMode: on, purple: false });
+    get().notify(on ? 'Photo mode - press P to capture, Esc to exit' : 'Photo mode closed');
+    audio.sfx('ui');
+  },
+
+  toggleCoop: () => {
+    const on = !get().coop;
+    set({ coop: on, isMobile: false, extra: null });
+    get().notify(on ? 'Split reality on - second player sees the hidden layer' : 'Split reality off');
+    audio.sfx('portal');
+  },
+
+  breakGlass: (pos, label) => {
+    recordStat('breaks');
+    set({ meta: metaCache(), breakFx: get().breakFx + 1, breakAt: pos });
+    audio.sfx('glass');
+    const count = metaCache().stats.breaks;
+    get().sayPanic('wrong', {
+      custom: `You broke ${label}. That is ${count} object${count === 1 ? '' : 's'} this visit. I am not angry. I am documenting.`,
+    });
+    get().notify('Glass shattered - something was hidden inside');
+  },
+
+  startChase: () => {
+    if (get().chase) return;
+    set({ chase: true, chaseEndsAt: Date.now() + 45000 });
+    audio.sfx('glitch');
+    audio.startMusic({ scale: [0, 1, 5, 7, 8, 11], root: 36, tempo: 132, mood: 'industrial', pad: 'dark' });
+    get().sayPanic('event', { force: true, custom: 'The finale has started. Run. I will explain nothing.' });
+  },
+
+  endChase: () => set({ chase: false, chaseEndsAt: 0 }),
+
+  setSanity: (v) => set({ sanity: Math.max(0, Math.min(100, v)) }),
+
+  setMic: (v) => {
+    const prev = get().micLevel;
+    set({ micLevel: Math.max(0, Math.min(1, v)) });
+    if (v > 0.55 && prev <= 0.55) {
+      get().sayPanic('event', { custom: 'I can hear you. Please be quiet. The building is listening through me.' });
+    }
+  },
+
+  teleportTo: (x, z, yaw = 0) => {
+    set({ teleport: { x, z, yaw, key: Date.now() } });
+    useInteraction.getState().setPlayerPos([x, 1.6, z]);
+  },
+
+  saveGhost: (path) => {
+    rememberGhost(get().levelId, path);
+    set({ meta: metaCache() });
+  },
+
+  beginNewGamePlus: () => {
+    const item = get().meta.ngPlus;
+    const progress = emptyProgress();
+    set({
+      progress: { ...progress, inventory: item ? [item] : [], flags: { 'ng-plus': true } },
+      inventory: Array.from(new Set([...STARTING_ITEMS, ...(item ? [item] : [])])),
+      solved: {},
+      flags: { 'ng-plus': true },
+      journal: [],
+      runCollectibles: [],
+      ending: null,
+      extra: null,
+      panel: null,
+    });
+    get().beginLevel(1);
+    get().notify('New Game+ - PANIC remembers you');
   },
 
   persist: () => {
@@ -817,7 +1110,9 @@ export const useGame = create<GameState>((set, get) => ({
 
   resetAllProgress: async () => {
     await resetSave();
+    resetMeta();
     set({
+      meta: emptyMeta(),
       progress: emptyProgress(),
       inventory: [...STARTING_ITEMS],
       journal: [],
@@ -848,3 +1143,7 @@ export function checkRequires(s: GameState, requires: string): boolean {
 }
 
 export const ACHIEVEMENT_LIST = ACHIEVEMENTS;
+
+function emptyMetaForStore(): Meta {
+  return typeof window === 'undefined' ? emptyMeta() : loadMeta();
+}

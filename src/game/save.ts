@@ -23,6 +23,7 @@ export const defaultSettings: Settings = {
   voice: true,
   mobileLookSensitivity: 1,
   highContrast: false,
+  mic: false,
 };
 
 export const emptyProgress = (): Progress => ({

@@ -67,6 +67,7 @@ export const level6: LevelSpec = {
     },
     {
       id: 'l6-writing',
+      blackout: true,
       type: 'keypad',
       title: 'Reveal The Invisible Writing',
       subtitle: 'Observation chamber glass',
@@ -239,8 +240,9 @@ export const level6: LevelSpec = {
 
     b.interact({ id: 'l6-samples', kind: 'puzzle', pos: [-7.4, 1.1, -1.2], label: 'Test the samples', puzzleId: 'l6-liquid', visual: 'bottle' });
     b.interact({ id: 'l6-mixer', kind: 'puzzle', pos: [-2.6, 1.1, -1.2], label: 'Use the mixing station', puzzleId: 'l6-mix', visual: 'console' });
-    b.interact({ id: 'l6-glass', kind: 'puzzle', pos: [13.2, 1.7, 0], label: 'Read the observation glass (purple)', puzzleId: 'l6-writing', visual: 'note', hidden: true });
+    b.interact({ id: 'l6-glass', kind: 'puzzle', pos: [12.55, 1.7, 0], label: 'Read the observation glass (purple)', puzzleId: 'l6-writing', visual: 'note', hidden: true });
     b.interact({ id: 'l6-chamber', kind: 'puzzle', pos: [18.5, 1.15, -3.6], label: 'Cycle the observation chamber', puzzleId: 'l6-state', visual: 'console' });
+    b.interact({ id: 'l6-flask-break', kind: 'break', pos: [15.8, 1.2, 4.6], label: 'a sealed sample flask', visual: 'bottle', clue: 'The flask contained a note: the purple writing is only visible in total darkness.' });
     b.interact({ id: 'l6-vault', kind: 'puzzle', pos: [0, 1.15, -17.4], label: 'Open the memory vault', puzzleId: 'l6-memory', visual: 'terminal' });
     b.interact({ id: 'l6-vex', kind: 'npc', pos: [6.4, 1.1, 4.6], label: 'Talk to Dr. Vex', dialogId: 'd6-scientist', visual: 'terminal' });
     b.interact({ id: 'l6-assistant', kind: 'npc', pos: [16.4, 1.1, 2.2], label: 'Talk to the assistant', dialogId: 'd6-assistant', visual: 'phone' });

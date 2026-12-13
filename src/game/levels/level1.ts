@@ -1,4 +1,5 @@
 import type { LevelSpec } from '../types';
+import { metaCache } from '../meta';
 
 export const level1: LevelSpec = {
   id: 1,
@@ -182,6 +183,10 @@ export const level1: LevelSpec = {
     },
   ],
   build(b) {
+    const playerName = metaCache().name || 'GUEST';
+    const hour = new Date().getHours();
+    const sky = hour >= 6 && hour < 18 ? '#ffcf9a' : hour >= 18 && hour < 21 ? '#ff7ab0' : '#3a4a9a';
+    const season = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()];
     // ---------- materials / shell ----------
     b.room({ x: 0, z: 0, w: 16, d: 12, h: 4.2, floor: 'marble', floorColor: '#4a3f56', walls: 'darkwood', wallColor: '#4a2f1e', doors: [{ side: 'n', at: 8, width: 2.6 }, { side: 'e', at: 7, width: 2.2 }, { side: 'w', at: 3, width: 2.0 }], zone: 'Lobby' });
     b.room({ x: 0, z: -10, w: 4, d: 8, h: 3.4, floor: 'carpet', floorColor: '#55283c', walls: 'darkwood', wallColor: '#3a2416', doors: [{ side: 's', at: 2, width: 2.6 }, { side: 'n', at: 2, width: 2.6 }], zone: 'Corridor 4' });
@@ -341,15 +346,22 @@ export const level1: LevelSpec = {
     b.interact({ id: 'l1-safe', kind: 'puzzle', pos: [3.0, 1.35, -5.7], label: 'Use the check-in terminal', puzzleId: 'l1-guest', visual: 'terminal' });
     b.interact({ id: 'l1-door404', kind: 'puzzle', pos: [0, 1.2, -14.25], label: 'Room 404 — enter code', puzzleId: 'l1-lock', visual: 'door' });
     b.interact({ id: 'l1-door404-look', kind: 'inspect', pos: [1.3, 1.4, -14.2], label: 'Examine the door plate', visual: 'switch', clue: 'Room 404. The brass plate is warm. Under it: "occupied since 1984".' });
-    b.interact({ id: 'l1-elevator', kind: 'puzzle', pos: [8.1, 1.5, 1.0], label: 'Elevator floor panel', puzzleId: 'l1-grid', visual: 'switch' });
+    b.interact({ id: 'l1-elevator', kind: 'puzzle', pos: [7.78, 1.5, 1.0], label: 'Elevator floor panel', puzzleId: 'l1-grid', visual: 'switch' });
     b.interact({ id: 'l1-elevator-door', kind: 'exit', pos: [10, 1.3, -0.95], label: 'Call the elevator', visual: 'exit' });
-    b.interact({ id: 'l1-panel', kind: 'puzzle', pos: [-8.15, 1.5, 2.2], label: 'Maintenance hatch — hidden', puzzleId: 'l1-calibrate', visual: 'switch', hidden: true });
+    b.interact({ id: 'l1-panel', kind: 'puzzle', pos: [-7.78, 1.5, 2.2], label: 'Maintenance hatch — hidden', puzzleId: 'l1-calibrate', visual: 'switch', hidden: true });
     b.interact({ id: 'l1-recharge', kind: 'recharge', pos: [-12.6, 1.1, 3.9], label: 'Recharge at the fuse box', visual: 'recharge' });
+    b.prop('screen', [4.42, 2.1, -18.0], -Math.PI / 2, { variant: 1, scale: 1.6, color: sky });
+    b.interact({ id: 'l1-window', kind: 'inspect', pos: [4.1, 1.8, -18.0], label: 'Look out of the window', visual: 'switch', clue: `Outside is ${season}, at ${String(hour).padStart(2, '0')}:00. The street below is the street you grew up on.` });
     b.interact({ id: 'l1-guest-npc', kind: 'npc', pos: [-2.4, 1.1, -18.6], label: 'Speak to the guest in 404', dialogId: 'd1-404', visual: 'phone' });
     b.interact({ id: 'l1-art-1', kind: 'artifact', pos: [-7.2, 0.9, -4.6], label: 'Take purple artifact', visual: 'artifact' });
     b.interact({ id: 'l1-art-2', kind: 'artifact', pos: [-12.4, 0.9, 3.6], label: 'Take purple artifact', visual: 'artifact' });
     b.interact({ id: 'l1-art-3', kind: 'artifact', pos: [3.6, 0.5, -18.2], label: 'Take purple artifact', visual: 'artifact', hidden: true });
     b.interact({ id: 'l1-note-404', kind: 'puzzle', pos: [-4.2, 1.4, -18.0], label: 'Read the mirror', puzzleId: 'l1-grid', visual: 'poster' });
+    b.interact({ id: 'l1-ledger', kind: 'ledger', pos: [-3.4, 1.2, -1.5], label: 'Read the guest ledger', visual: 'note' });
+    b.interact({ id: 'l1-mirror-break', kind: 'break', pos: [7.55, 1.35, 4.0], label: 'the lobby mirror', visual: 'switch', clue: 'Behind the mirror: a photograph of you at the reception desk, dated 1984.' });
+    b.interact({ id: 'l1-fake-exit', kind: 'exit', pos: [-7.55, 1.3, -0.9], label: 'Take the service exit', visual: 'exit', fake: true, clue: 'The sign is warm. Real exits are cold. This one is very warm.' });
+    b.interact({ id: 'l1-plate', kind: 'inspect', pos: [1.3, 1.5, -13.9], label: 'Read the engraved door plate', visual: 'switch', clue: `ROOM 404 — RESERVED FOR ${playerName.toUpperCase()} SINCE 1984.` });
+    b.interact({ id: 'l1-shadow-clue', kind: 'inspect', pos: [2.0, 1.7, -5.7], label: 'Read the shadow on the wall', visual: 'note', shadow: true, clue: 'A shadow of a keypad. The flashlight makes the digits 8 4 4 4.' });
     b.interact({ id: 'l1-wall-clue', kind: 'inspect', pos: [-9.8, 1.6, 1.4], label: 'Read the maintenance wall', visual: 'note', clue: 'Scratched into the wall: 40 / 40 / 84. There is more, but only under purple light.' });
 
     // ---------- zones ----------

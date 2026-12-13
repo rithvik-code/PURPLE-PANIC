@@ -47,11 +47,12 @@ export class Builder implements BuilderApi {
       emissiveIntensity: opts.emissiveIntensity,
       castShadow: opts.castShadow ?? false,
       hidden: opts.hidden,
+      layer: opts.layer,
     });
   }
 
-  prop(type: PropType, pos: Vec3, rotY = 0, opts: { color?: string; scale?: number; variant?: number; hidden?: boolean } = {}) {
-    this.props.push({ kind: 'prop', type, pos, rotY, color: opts.color, scale: opts.scale ?? 1, variant: opts.variant, hidden: opts.hidden });
+  prop(type: PropType, pos: Vec3, rotY = 0, opts: { color?: string; scale?: number; variant?: number; hidden?: boolean; layer?: number } = {}) {
+    this.props.push({ kind: 'prop', type, pos, rotY, color: opts.color, scale: opts.scale ?? 1, variant: opts.variant, hidden: opts.hidden, layer: opts.layer });
   }
 
   light(light: LightDef) {

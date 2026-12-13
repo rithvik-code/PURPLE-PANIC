@@ -9,6 +9,9 @@ export function MobileControls() {
   const isMobile = useGame((s) => s.isMobile);
   const purple = useGame((s) => s.purple);
   const togglePurple = useGame((s) => s.togglePurple);
+  const toggleFlashlight = useGame((s) => s.toggleFlashlight);
+  const openExtra = useGame((s) => s.openExtra);
+  const key = (code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
   const openPanel = useGame((s) => s.openPanel);
   const interact = useGame((s) => s.interact);
   const notify = useGame((s) => s.notify);
@@ -146,6 +149,10 @@ export function MobileControls() {
         >
           <Icon name="book" size={18} />
         </button>
+        <button className="touch-btn" onClick={() => toggleFlashlight()} title="Flashlight">☼</button>
+        <button className="touch-btn" onClick={() => key('KeyR')} title="Rewind ten seconds">↺</button>
+        <button className="touch-btn" onClick={() => key('KeyP')} title="Photo mode">◉</button>
+        <button className="touch-btn" onClick={() => openExtra('remote')} title="Second screen">⇄</button>
       </div>
     </div>
   );

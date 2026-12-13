@@ -7,6 +7,8 @@ import { useInteraction } from '../store/interaction';
 import { input } from '../game/input';
 import { audio } from '../game/audio';
 import { worldFor } from './World';
+import { capturePhoto } from '../ui/Extras';
+import { recordStat, rememberGhost } from '../game/meta';
 
 const SURFACE: Record<string, string> = {
   hotel: 'carpet',
@@ -34,6 +36,11 @@ export function Player({ level }: { level: LevelSpec }) {
   const energyTick = useRef(0);
   const zoneRef = useRef('');
   const wasLocked = useRef(false);
+  const history = useRef<{ x: number; z: number; yaw: number; t: number }[]>([]);
+  const rewound = useRef(false);
+  const path = useRef<number[][]>([]);
+  const pathTick = useRef(0);
+  const lastTeleport = useRef(0);
 
   useEffect(() => {
     pos.current.set(level.spawn[0], 0, level.spawn[2]);
@@ -46,10 +53,19 @@ export function Player({ level }: { level: LevelSpec }) {
       };
     }
     pitch.current = 0;
+    rewound.current = false;
+    history.current = [];
+    path.current = [];
     energyRef.current = useGame.getState().energy;
     camera.rotation.order = 'YXZ';
     camera.position.set(level.spawn[0], 1.66, level.spawn[2]);
   }, [level.id, level.spawn, camera]);
+
+  useEffect(() => {
+    return () => {
+      if (path.current.length > 10) rememberGhost(level.id, path.current);
+    };
+  }, [level.id]);
 
   /* ------------------------- keyboard + pointer lock ---------------------- */
   useEffect(() => {
@@ -77,6 +93,31 @@ export function Player({ level }: { level: LevelSpec }) {
         }
       }
       if (e.code === 'KeyQ') state.togglePurple();
+      if (e.code === 'KeyL') state.toggleFlashlight();
+      if (e.code === 'KeyP') {
+        if (state.photoMode) {
+          const shot = capturePhoto();
+          if (shot) state.addPhoto(shot);
+        } else {
+          state.togglePhotoMode();
+        }
+      }
+      if (e.code === 'KeyR') {
+        const now = performance.now();
+        const old = history.current.find((h) => now - h.t < 10500);
+        if (!rewound.current && old) {
+          rewound.current = true;
+          pos.current.set(old.x, 0, old.z);
+          yaw.current = old.yaw;
+          useGame.getState().setEnergy(100);
+          audio.sfx('portal');
+          recordStat('rewinds');
+          useGame.getState().sayPanic('secret', { force: true, custom: 'You just rewound ten seconds. I felt that. Do not do it again. Or do. I have time.' });
+        } else {
+          useGame.getState().notify(rewound.current ? 'Rewind already used in this room' : 'No recent path to rewind');
+          audio.sfx('fail');
+        }
+      }
       if (e.code === 'Tab') state.openPanel('inventory');
       if (e.code === 'KeyF') state.openPanel('phone');
       if (e.code === 'KeyJ') state.openPanel('journal');
@@ -166,6 +207,14 @@ export function Player({ level }: { level: LevelSpec }) {
     if (s.mode !== 'playing') return;
     const blocked = !!s.panel || !!s.activePuzzleId || !!s.activeDialogId || !!s.activeItemId;
 
+    const tp = s.teleport;
+    if (tp && tp.key !== lastTeleport.current) {
+      lastTeleport.current = tp.key;
+      pos.current.set(tp.x, 0, tp.z);
+      yaw.current = tp.yaw;
+      pitch.current = 0;
+      camera.position.set(tp.x, 1.66, tp.z);
+    }
     if (!blocked) {
       // look
       const sens = (s.isMobile ? 0.0026 * s.settings.mobileLookSensitivity : 0.0021 * s.settings.sensitivity) * (s.settings.invertY ? -1 : 1);
@@ -175,8 +224,9 @@ export function Player({ level }: { level: LevelSpec }) {
       input.lookY = 0;
 
       // move
-      const kbF = (keysRef.current.has('KeyW') || keysRef.current.has('ArrowUp') ? 1 : 0) - (keysRef.current.has('KeyS') || keysRef.current.has('ArrowDown') ? 1 : 0);
-      const kbR = (keysRef.current.has('KeyD') || keysRef.current.has('ArrowRight') ? 1 : 0) - (keysRef.current.has('KeyA') || keysRef.current.has('ArrowLeft') ? 1 : 0);
+      const arrows = s.coop ? false : true;
+      const kbF = (keysRef.current.has('KeyW') || (arrows && keysRef.current.has('ArrowUp')) ? 1 : 0) - (keysRef.current.has('KeyS') || (arrows && keysRef.current.has('ArrowDown')) ? 1 : 0);
+      const kbR = (keysRef.current.has('KeyD') || (arrows && keysRef.current.has('ArrowRight')) ? 1 : 0) - (keysRef.current.has('KeyA') || (arrows && keysRef.current.has('ArrowLeft')) ? 1 : 0);
       const f = Math.abs(kbF) > 0 ? kbF : input.forward;
       const r = Math.abs(kbR) > 0 ? kbR : input.right;
       const sprint = keysRef.current.has('ShiftLeft') || keysRef.current.has('ShiftRight') || input.sprint;
@@ -245,6 +295,7 @@ export function Player({ level }: { level: LevelSpec }) {
         if (s.flags['taken:' + def.id]) continue;
         if (def.puzzleId && s.solved[def.puzzleId]) continue;
         if (def.hidden && !s.purple) continue;
+        if (def.shadow && !s.flashlight && !s.purple) continue;
         const dx = def.pos[0] - camera.position.x;
         const dz = def.pos[2] - camera.position.z;
         const dist = Math.hypot(dx, dz);
@@ -271,12 +322,27 @@ export function Player({ level }: { level: LevelSpec }) {
         energyTick.current = 0;
         if (Math.abs(e - s.energy) > 0.4) s.setEnergy(e);
         useInteraction.getState().setPlayerPos([pos.current.x, 1.6, pos.current.z]);
+        useInteraction.getState().setPlayerYaw(yaw.current);
       }
       if (s.purple && e <= 0) {
         useGame.setState({ purple: false });
         s.sayPanic('lowEnergy');
       }
 
+      const nowMs = performance.now();
+      history.current.push({ x: pos.current.x, z: pos.current.z, yaw: yaw.current, t: nowMs });
+      if (history.current.length > 160) history.current.shift();
+      pathTick.current += dt;
+      if (pathTick.current > 0.4) {
+        pathTick.current = 0;
+        path.current.push([pos.current.x, pos.current.z]);
+        if (path.current.length > 500) path.current.shift();
+      }
+      if (s.chase && !s.settings.reduceMotion) {
+        camera.position.x += (Math.random() - 0.5) * 0.05;
+        camera.position.y += (Math.random() - 0.5) * 0.045;
+        camera.rotation.z += (Math.random() - 0.5) * 0.014;
+      }
       audio.updateListener([camera.position.x, camera.position.y, camera.position.z], yaw.current);
     }
   });

@@ -270,6 +270,9 @@ export const level2: LevelSpec = {
     b.interact({ id: 'l2-stagedoor', kind: 'puzzle', pos: [5.4, 1.3, 2.4], label: 'Stage door keypad', puzzleId: 'l2-exit', visual: 'door' });
     b.interact({ id: 'l2-exit', kind: 'exit', pos: [5.4, 1.3, 3.3], label: 'Take the stage corridor', visual: 'exit' });
     b.interact({ id: 'l2-fan', kind: 'npc', pos: [0.4, 1.1, 8.2], label: 'Talk to the fan', dialogId: 'd2-fan', visual: 'phone' });
+    b.interact({ id: 'l2-bottle-break', kind: 'break', pos: [-1.4, 1.0, 19.3], label: 'the purple bottle', visual: 'bottle', clue: 'Inside the bottle: a folded setlist. E · C · A · G · B. The sixth line is a warning.' });
+    b.interact({ id: 'l2-fake-exit', kind: 'exit', pos: [6.8, 1.3, 19.2], label: 'Take the glowing stage exit', visual: 'exit', fake: true, clue: 'This exit sign is warm. The real stage door is cold. You checked it earlier.' });
+    b.interact({ id: 'l2-tell', kind: 'inspect', pos: [7.7, 1.5, 18.0], label: 'Touch the exit sign', visual: 'switch', clue: 'Warm metal. PANIC has been holding this door. Real exits are cold.' });
     b.interact({ id: 'l2-recharge', kind: 'recharge', pos: [-22.4, 1.2, 18.8], label: 'Recharge at the amp coil', visual: 'recharge' });
     b.interact({ id: 'l2-note1', kind: 'inspect', pos: [-6.2, 1.1, 4.4], label: 'Read the speaker label', visual: 'note', clue: '"Speaker 04 — do not point at the audience. They point back."' });
     b.interact({ id: 'l2-art-1', kind: 'artifact', pos: [-0.9, 0.3, 21.2], label: 'Take purple artifact', visual: 'artifact' });

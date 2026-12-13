@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ACHIEVEMENTS, ITEMS } from '../game/content';
 import { getLevel } from '../game/levels';
 import { worldFor } from '../scene/World';
@@ -7,6 +7,7 @@ import { useInteraction } from '../store/interaction';
 import { Icon, ItemIcon } from './Icons';
 import { audio } from '../game/audio';
 import { LEVELS } from '../game/levels';
+import { updateMeta } from '../game/meta';
 
 /* ------------------------------- inventory ------------------------------- */
 export function InventoryPanel() {
@@ -117,6 +118,57 @@ export function PhonePanel() {
   const playerPos = useInteraction((s) => s.playerPos);
   const [shot, setShot] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [camOn, setCamOn] = useState(false);
+  const [manual, setManual] = useState('');
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    if (!camOn) return;
+    let stream: MediaStream | null = null;
+    let cancelled = false;
+    navigator.mediaDevices
+      ?.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      .then((s) => {
+        if (cancelled) {
+          s.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stream = s;
+        if (videoRef.current) {
+          videoRef.current.srcObject = s;
+          void videoRef.current.play().catch(() => undefined);
+        }
+      })
+      .catch(() => {
+        setCamOn(false);
+      });
+    return () => {
+      cancelled = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, [camOn]);
+
+  useEffect(() => {
+    if (!camOn || phoneTab !== 'qr') return;
+    const anyWin = window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } };
+    if (!anyWin.BarcodeDetector) return;
+    const detector = new anyWin.BarcodeDetector({ formats: ['qr_code'] });
+    const timer = window.setInterval(async () => {
+      if (!videoRef.current || videoRef.current.readyState < 2) return;
+      try {
+        const codes = await detector.detect(videoRef.current);
+        const raw = codes[0]?.rawValue;
+        if (raw) {
+          const m = raw.match(/(\d{2})\s*$/);
+          scanQR(m ? m[1] : raw.slice(-2));
+          setCamOn(false);
+        }
+      } catch {
+        /* frame not ready */
+      }
+    }, 750);
+    return () => window.clearInterval(timer);
+  }, [camOn, phoneTab, scanQR]);
   const level = getLevel(levelId);
   const world = useMemo(() => worldFor(levelId), [levelId]);
   const zone = world.zones.find(
@@ -124,7 +176,7 @@ export function PhonePanel() {
   );
 
   useEffect(() => {
-    const canvas = document.querySelector('canvas.game-canvas') as HTMLCanvasElement | null;
+    const canvas = (document.querySelector('.game canvas') ?? document.querySelector('canvas.menu-canvas') ?? document.querySelector('canvas')) as HTMLCanvasElement | null;
     try {
       if (canvas) setShot(canvas.toDataURL('image/jpeg', 0.7));
     } catch {
@@ -169,6 +221,7 @@ export function PhonePanel() {
     { id: 'map', label: 'MAP' },
     { id: 'recordings', label: 'REC' },
     { id: 'panic', label: 'PANIC' },
+    { id: 'remote', label: 'LINK' },
   ];
 
   return (
@@ -207,17 +260,40 @@ export function PhonePanel() {
                       <div className="reticle" />
                     </div>
                     <p>Shutter is disconnected. The camera still remembers light.</p>
-                    <button className="btn small" onClick={() => setTick((v) => v + 1)}>
-                      Capture
-                    </button>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button className="btn small" onClick={() => setTick((v) => v + 1)}>
+                        Capture screen
+                      </button>
+                      <button className="btn small ghost" onClick={() => setCamOn((v) => !v)}>
+                        {camOn ? 'Stop camera' : 'Use device camera'}
+                      </button>
+                      <button className="btn small ghost" onClick={() => useGame.getState().toggleFlashlight()}>
+                        Flashlight
+                      </button>
+                    </div>
                   </>
                 )}
                 {phoneTab === 'qr' && (
                   <>
                     <h4>QR Scanner</h4>
                     <div className="camera-view" style={{ aspectRatio: '1' }}>
-                      {shot ? <img src={shot} alt="scanner view" /> : <div style={{ position: 'absolute', inset: 0, background: '#090510' }} />}
+                      {camOn ? <video ref={videoRef} muted playsInline className="camera-video" /> : shot ? <img src={shot} alt="scanner view" /> : <div style={{ position: 'absolute', inset: 0, background: '#090510' }} />}
                       <div className="reticle" />
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, margin: '8px 0' }}>
+                      <button className="btn small" onClick={() => setCamOn((v) => !v)}>
+                        {camOn ? 'Stop camera' : 'Real camera'}
+                      </button>
+                      <input
+                        className="name-input"
+                        style={{ padding: '6px 8px', fontSize: 12, margin: 0 }}
+                        placeholder="code: PP-07-08"
+                        value={manual}
+                        onChange={(e) => setManual(e.target.value)}
+                      />
+                      <button className="btn small primary" onClick={() => scanQR((manual.match(/(\d{2})\s*$/)?.[1]) ?? manual.slice(-2))}>
+                        Use
+                      </button>
                     </div>
                     <p>
                       Point the camera at an in-game QR marker. Server labels in the control centre carry channels 04, 08
@@ -299,6 +375,18 @@ export function PhonePanel() {
                     ))}
                   </>
                 )}
+                {phoneTab === 'remote' && (
+                  <>
+                    <h4>Second screen</h4>
+                    <p>Pair another tab or phone as a controller, map and hint display.</p>
+                    <button className="btn small primary" onClick={() => useGame.getState().openExtra('remote')}>
+                      Show pairing code
+                    </button>
+                    <button className="btn small ghost" style={{ marginTop: 8 }} onClick={() => useGame.getState().toggleCoop()}>
+                      Toggle split reality
+                    </button>
+                  </>
+                )}
                 {phoneTab === 'panic' && (
                   <>
                     <h4>PANIC</h4>
@@ -346,7 +434,10 @@ export function JournalPanel() {
   const hintsRevealed = useGame((s) => s.hintsRevealed);
   const revealHint = useGame((s) => s.revealHint);
   const closePanel = useGame((s) => s.closePanel);
+  const trackPuzzle = useGame((s) => s.trackPuzzle);
+  const tracked = useGame((s) => s.trackedPuzzle);
   const level = getLevel(levelId);
+  const world = useMemo(() => worldFor(levelId), [levelId]);
   const [openPuzzle, setOpenPuzzle] = useState<string | null>(level.puzzles.find((p) => !solved[p.id])?.id ?? null);
 
   return (
@@ -377,13 +468,23 @@ export function JournalPanel() {
                     >
                       <div>
                         <div className="t">{p.title}</div>
-                        <div className="s">{p.subtitle}</div>
+                        <div className="s">
+                          {p.subtitle}
+                          {tracked === p.id ? ' · TRACKED' : ''}
+                        </div>
                       </div>
                       <div className={`state`}>{solved[p.id] ? 'SOLVED' : isOpen ? 'OPEN' : 'UNSOLVED'}</div>
                     </button>
                     {isOpen && (
                       <div style={{ padding: '0 13px 13px' }}>
                         <p style={{ fontSize: 12, lineHeight: 1.65, color: '#d8cbea', margin: '4px 0 10px' }}>{p.prompt}</p>
+                        {!solved[p.id] && (
+                          <p style={{ fontSize: 11, lineHeight: 1.6, color: '#b9a4d6', margin: '0 0 10px' }}>
+                            LOOK FOR: {world.interactables.find((i) => i.puzzleId === p.id)?.label ?? 'something in this floor'}
+                            {' · '}
+                            {p.subtitle}
+                          </p>
+                        )}
                         {solved[p.id] ? (
                           <div className="clue">{p.successText}</div>
                         ) : (
@@ -392,6 +493,15 @@ export function JournalPanel() {
                             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                               <button className="btn small" onClick={() => revealHint(p.id)} disabled={hints >= 3}>
                                 {hints >= 3 ? 'No more hints' : `Reveal hint ${hints + 1}/3`}
+                              </button>
+                              <button
+                                className="btn small"
+                                onClick={() => {
+                                  trackPuzzle(p.id);
+                                  closePanel();
+                                }}
+                              >
+                                Track objective
                               </button>
                               <button
                                 className="btn small ghost"
@@ -432,6 +542,69 @@ export function JournalPanel() {
 }
 
 /* -------------------------------- settings ------------------------------- */
+function VoiceClone() {
+  const [state, setState] = useState<'idle' | 'recording' | 'done' | 'error'>('idle');
+  const [seconds, setSeconds] = useState(5);
+  const cloned = useGame((s) => s.meta.voiceCloned);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      recorder.current = rec;
+      chunks.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size) chunks.current.push(e.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks.current, { type: rec.mimeType || 'audio/webm' });
+        const ok = await audio.setClone(blob);
+        if (ok) {
+          const meta = updateMeta((m) => { m.voiceCloned = true; });
+          useGame.setState({ meta });
+          setState('done');
+          useGame.getState().notify('Voice sample stored locally. PANIC now laughs with your throat.');
+        } else {
+          setState('error');
+        }
+      };
+      rec.start();
+      setState('recording');
+      setSeconds(5);
+      const t = window.setInterval(() => {
+        setSeconds((v) => {
+          if (v <= 1) {
+            window.clearInterval(t);
+            rec.stop();
+            return 0;
+          }
+          return v - 1;
+        });
+      }, 1000);
+    } catch {
+      setState('error');
+    }
+  };
+
+  return (
+    <div className="voice-clone">
+      <div className="h">PANIC voice clone · runs in this browser only</div>
+      <p>
+        Record five seconds of your voice. The game pitch-shifts it and uses it as PANIC's laugh. Words still use speech
+        synthesis. Nothing leaves this device.
+      </p>
+      <button className="btn small" onClick={start} disabled={state === 'recording'}>
+        {state === 'recording' ? `Recording… ${seconds}s` : cloned ? 'Record a new sample' : 'Record 5 seconds'}
+      </button>
+      {state === 'done' && <span className="ok">Sample stored.</span>}
+      {state === 'error' && <span className="bad">Microphone blocked. Check browser permissions.</span>}
+    </div>
+  );
+}
+
 export function SettingsPanel({ close = true }: { close?: boolean }) {
   const settings = useGame((s) => s.settings);
   const update = useGame((s) => s.updateSettings);
@@ -601,6 +774,11 @@ export function SettingsPanel({ close = true }: { close?: boolean }) {
               <label>PANIC voice (speech synthesis)</label>
               <button className={`toggle ${settings.voice ? 'on' : ''}`} onClick={() => update({ voice: !settings.voice })} />
             </div>
+            <div className="set-row">
+              <label>Microphone awareness (PANIC hears noise)</label>
+              <button className={`toggle ${settings.mic ? 'on' : ''}`} onClick={() => update({ mic: !settings.mic })} />
+            </div>
+            <VoiceClone />
           </div>
 
           <div className="set-panel">
@@ -612,6 +790,23 @@ export function SettingsPanel({ close = true }: { close?: boolean }) {
             <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
               <button className="btn small ghost" onClick={() => setConfirmReset(true)}>
                 Reset all progress
+              </button>
+              <button
+                className="btn small ghost"
+                onClick={async () => {
+                  if (!('Notification' in window)) {
+                    useGame.getState().notify('This browser has no notifications');
+                    return;
+                  }
+                  const p = await Notification.requestPermission();
+                  if (p === 'granted') {
+                    new Notification('PANIC', { body: 'Notification access granted. I will use this responsibly. Probably.' });
+                  } else {
+                    useGame.getState().notify('Notifications blocked');
+                  }
+                }}
+              >
+                Enable PANIC notifications
               </button>
             </div>
             {confirmReset && (
@@ -654,7 +849,7 @@ export function PausePanel() {
   if (!paused) return null;
   return (
     <div className="overlay" style={{ zIndex: 24 }}>
-      <div className="pause-panel">
+      <div className="pause-panel diegetic-tv">
         <div className="eyebrow">Floor {String(levelId).padStart(2, '0')}</div>
         <h2>Paused</h2>
         <p>The building will wait. It has nothing else to do.</p>
@@ -676,6 +871,36 @@ export function PausePanel() {
           </button>
           <button className="btn" onClick={() => openPanel('help')}>
             Controls & tips
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              useGame.getState().togglePhotoMode();
+              closePanel();
+            }}
+          >
+            Photo mode (P)
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              useGame.getState().toggleCoop();
+              closePanel();
+            }}
+          >
+            Split reality co-op
+          </button>
+          <button className="btn" onClick={() => useGame.getState().openExtra('remote')}>
+            Second screen
+          </button>
+          <button className="btn" onClick={() => useGame.getState().openExtra('album')}>
+            Guest album
+          </button>
+          <button className="btn" onClick={() => useGame.getState().openExtra('museum')}>
+            Failure museum
+          </button>
+          <button className="btn" onClick={() => useGame.getState().openExtra('ledger')}>
+            Guest ledger
           </button>
           <button
             className="btn ghost"

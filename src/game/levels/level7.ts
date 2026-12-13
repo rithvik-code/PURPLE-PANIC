@@ -233,6 +233,7 @@ export const level7: LevelSpec = {
     b.interact({ id: 'l7-map', kind: 'puzzle', pos: [-4.4, 1.1, -15.2], label: 'Restore the building map', puzzleId: 'l7-map', visual: 'console' });
     b.interact({ id: 'l7-channel', kind: 'puzzle', pos: [4.4, 1.1, -15.2], label: 'Tune the communication rack', puzzleId: 'l7-channel', visual: 'console' });
     b.interact({ id: 'l7-control', kind: 'puzzle', pos: [0, 1.2, -12.2], label: 'Access the master console', puzzleId: 'l7-control', visual: 'terminal' });
+    b.interact({ id: 'l7-call', kind: 'call', pos: [0, 1.2, 12.0], label: 'Answer the ringing phone', visual: 'phone' });
     b.interact({ id: 'l7-operator', kind: 'npc', pos: [17.6, 1.1, 1.4], label: 'Talk to the night operator', dialogId: 'd7-operator', visual: 'phone' });
     b.interact({ id: 'l7-panic', kind: 'npc', pos: [0, 1.5, -19.4], label: 'Answer PANIC directly', dialogId: 'd7-panic', visual: 'terminal' });
     b.interact({ id: 'l7-exit', kind: 'exit', pos: [0, 1.4, -8.0], label: 'Enter the ninth room', visual: 'exit' });

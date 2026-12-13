@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getLevel } from '../game/levels';
 import { useGame } from '../store/gameStore';
-import { GameCanvas } from '../scene/GameCanvas';
+import { CoopView, GameCanvas } from '../scene/GameCanvas';
 import { HUD } from './HUD';
 import { MobileControls } from './MobileControls';
 import { PuzzleOverlay } from './Puzzles';
@@ -39,6 +39,7 @@ export function GameScreen() {
   return (
     <div className="game" style={isMobile ? { touchAction: 'none' } : undefined}>
       <GameCanvas />
+      <CoopView />
       <HUD />
       <MobileControls />
       {panel === 'inventory' && <InventoryPanel />}
@@ -183,9 +184,20 @@ export function ResultsScreen() {
             </button>
           )}
           {levelId === 8 && (
-            <button className="btn primary" onClick={() => beginLevel(1)}>
-              New experiment
-            </button>
+            <>
+              <button className="btn primary" onClick={() => beginLevel(1)}>
+                New experiment
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  useGame.getState().openExtra('ngplus');
+                  setMode('menu');
+                }}
+              >
+                New Game+ · keep one object
+              </button>
+            </>
           )}
           <button className="btn" onClick={() => restartLevel()}>
             Replay

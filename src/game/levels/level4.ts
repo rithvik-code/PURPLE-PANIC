@@ -265,5 +265,6 @@ export const level4: LevelSpec = {
     b.zone({ id: 'Security', name: 'Security', x: 10, z: -7, w: 8, d: 10 });
     b.zone({ id: 'Gate 08', name: 'Gate 08', x: 10, z: -17, w: 16, d: 10 });
     b.zone({ id: 'Control Tower', name: 'Control Tower', x: -22, z: 14, w: 9, d: 9 });
+    b.interact({ id: 'l4-fake-gate', kind: 'exit', pos: [0, 1.3, -14.0], label: 'Board the empty gate', visual: 'exit', fake: true, clue: 'Gate 8 has no flight number. The screen above it flickers when you look away.' });
   },
 };

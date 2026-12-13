@@ -357,6 +357,10 @@ function Crowd({ variant = 0 }: P) {
       const p = people[i];
       if (!p) return;
       child.position.y = Math.sin(t * 2.2 + p.phase) * 0.035;
+      const dx = state.camera.position.x - child.position.x;
+      const dz = state.camera.position.z - child.position.z;
+      const want = Math.atan2(dx, dz);
+      child.rotation.y += (want - child.rotation.y) * 0.04;
       child.rotation.z = Math.sin(t * 1.3 + p.phase) * 0.02;
     });
   });

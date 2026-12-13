@@ -246,6 +246,7 @@ export function Interactables({ items, accent }: { items: InteractableDef[]; acc
   const flags = useGame((s) => s.flags);
   const purple = useGame((s) => s.purple);
   const solved = useGame((s) => s.solved);
+  const flashlight = useGame((s) => s.flashlight);
   const target = useInteraction((s) => s.target);
 
   return (
@@ -254,6 +255,7 @@ export function Interactables({ items, accent }: { items: InteractableDef[]; acc
         if (flags['taken:' + def.id]) return null;
         if (def.puzzleId && solved[def.puzzleId]) return null;
         if (def.hidden && !purple) return null;
+        if (def.shadow && !flashlight && !purple) return null;
         const isTarget = target?.id === def.id;
         return (
           <group key={def.id} position={def.pos} rotation={[0, def.rotY ?? 0, 0]}>

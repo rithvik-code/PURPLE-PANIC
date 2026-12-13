@@ -31,6 +31,7 @@ export interface SolidDef {
   emissiveIntensity?: number;
   castShadow?: boolean;
   hidden?: boolean;
+  layer?: number;
 }
 
 export interface PropDef {
@@ -42,6 +43,7 @@ export interface PropDef {
   color?: string;
   variant?: number;
   hidden?: boolean;
+  layer?: number;
 }
 
 export type PropType =
@@ -129,7 +131,12 @@ export type InteractKind =
   | 'qr'
   | 'recharge'
   | 'phone'
-  | 'note';
+  | 'note'
+  | 'break'
+  | 'ledger'
+  | 'museum'
+  | 'call'
+  | 'photo';
 
 export interface InteractableDef {
   id: string;
@@ -172,6 +179,10 @@ export interface InteractableDef {
   radius?: number;
   /** zone for minimap */
   zone?: string;
+  /** a decorative exit that sends the player back */
+  fake?: boolean;
+  /** hidden until the flashlight or purple vision reveals it */
+  shadow?: boolean;
 }
 
 export type PuzzleType = 'keypad' | 'sequence' | 'grid' | 'choice' | 'sliders' | 'wheel';
@@ -195,6 +206,8 @@ export interface PuzzleDef {
   order?: string[];
   /** any option counts as correct (used by the final ending choice) */
   allowAny?: boolean;
+  /** screen goes dark; a sound cue reveals the options */
+  blackout?: boolean;
   hints: [string, string, string];
   successText: string;
   failText?: string;
@@ -270,9 +283,9 @@ export interface BuilderApi {
     pos: Vec3,
     size: Vec3,
     mat: MaterialKey,
-    opts?: Partial<Pick<SolidDef, 'color' | 'collide' | 'emissive' | 'emissiveIntensity' | 'rotY' | 'castShadow' | 'hidden'>>,
+    opts?: Partial<Pick<SolidDef, 'color' | 'collide' | 'emissive' | 'emissiveIntensity' | 'rotY' | 'castShadow' | 'hidden' | 'layer'>>,
   ): void;
-  prop(type: PropType, pos: Vec3, rotY?: number, opts?: { color?: string; scale?: number; variant?: number; hidden?: boolean }): void;
+  prop(type: PropType, pos: Vec3, rotY?: number, opts?: { color?: string; scale?: number; variant?: number; hidden?: boolean; layer?: number }): void;
   light(light: LightDef): void;
   interact(def: InteractableDef): void;
   zone(zone: ZoneDef): void;
@@ -320,6 +333,7 @@ export type Settings = {
   voice: boolean;
   mobileLookSensitivity: number;
   highContrast: boolean;
+  mic: boolean;
 };
 
 export interface LevelResult {

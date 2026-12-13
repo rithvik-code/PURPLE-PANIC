@@ -251,6 +251,7 @@ export const level5: LevelSpec = {
     b.interact({ id: 'l5-art-1', kind: 'artifact', pos: [11.4, 1.05, 5.2], label: 'Take purple artifact', visual: 'artifact' });
     b.interact({ id: 'l5-art-2', kind: 'artifact', pos: [-11.4, 1.05, 10.2], label: 'Take purple artifact', visual: 'artifact' });
     b.interact({ id: 'l5-art-3', kind: 'artifact', pos: [0.4, 1.1, -4.2], label: 'Take purple artifact', visual: 'artifact', hidden: true });
+    b.interact({ id: 'l5-museum-door', kind: 'museum', pos: [14.4, 1.2, 14.0], label: 'Open the unmarked door', visual: 'door' });
     b.interact({ id: 'l5-note', kind: 'inspect', pos: [11.0, 1.3, 13.0], label: 'Read the vendor sign', visual: 'note', clue: '"Official merchandise only. Sigil leans left. Forgeries will be asked to leave, loudly."' });
 
     b.zone({ id: 'Convention Hall', name: 'Convention Hall', x: 0, z: 6, w: 28, d: 24 });

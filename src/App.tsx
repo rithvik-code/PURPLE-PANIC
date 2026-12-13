@@ -4,6 +4,9 @@ import { MainMenu, LevelSelect, AchievementsScreen, CreditsScreen } from './ui/M
 import { Cinematic } from './ui/Cinematic';
 import { GameScreen, ResultsScreen } from './ui/GameScreens';
 import { SettingsPanel } from './ui/Panels';
+import { Extras, RemoteController } from './ui/Extras';
+import { input } from './game/input';
+import { useInteraction } from './store/interaction';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -96,7 +99,51 @@ export default function App() {
     };
   }, [activateAudio]);
 
+  const remoteCode = new URLSearchParams(window.location.search).get('remote');
+
+  useEffect(() => {
+    if (remoteCode) return;
+    const code = sessionStorage.getItem('pp-remote-code');
+    if (!code) return;
+    const ch = new BroadcastChannel('pp-remote-' + code);
+    const announce = window.setInterval(() => {
+      const st = useGame.getState();
+      ch.postMessage({ type: 'state', payload: `FLOOR ${st.levelId} · ${Object.keys(st.solved).length} solved` });
+    }, 1500);
+    ch.onmessage = (e) => {
+      const st = useGame.getState();
+      if (st.mode !== 'playing') return;
+      const d = e.data as { type: string; payload?: unknown };
+      if (d.type === 'move') {
+        const { key, on } = d.payload as { key: string; on: boolean };
+        if (key === 'forward') input.forward = on ? 1 : 0;
+        if (key === 'back') input.forward = on ? -1 : 0;
+        if (key === 'left') input.right = on ? -1 : 0;
+        if (key === 'right') input.right = on ? 1 : 0;
+      }
+      if (d.type === 'action') {
+        const a = String(d.payload);
+        if (a === 'interact') {
+          const t = useInteraction.getState().target;
+          if (t) st.interact(t);
+          else st.notify('Nothing in reach');
+        }
+        if (a === 'purple') st.togglePurple();
+        if (a === 'journal') st.openPanel('journal');
+        if (a === 'map') { st.openPanel('phone'); st.setPhoneTab('map'); }
+      }
+    };
+    return () => {
+      window.clearInterval(announce);
+      ch.close();
+    };
+  }, [remoteCode]);
+
   if (!hydrated) return <Boot />;
+
+  if (remoteCode) {
+    return <RemoteController code={remoteCode} />;
+  }
 
   const playing = mode === 'playing' || mode === 'results';
 
@@ -111,6 +158,7 @@ export default function App() {
         {mode === 'playing' && <GameScreen />}
         {mode === 'results' && <ResultsScreen />}
         {!playing && panel === 'settings' && <SettingsPanel />}
+        <Extras />
       </ErrorBoundary>
     </div>
   );

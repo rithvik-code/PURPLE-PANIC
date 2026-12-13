@@ -10,6 +10,8 @@ type InteractionState = {
   setShowHelp: (v: boolean) => void;
   playerPos: [number, number, number];
   setPlayerPos: (p: [number, number, number]) => void;
+  playerYaw: number;
+  setPlayerYaw: (y: number) => void;
 };
 
 export const useInteraction = create<InteractionState>((set, get) => ({
@@ -24,4 +26,6 @@ export const useInteraction = create<InteractionState>((set, get) => ({
   setShowHelp: (showHelp) => set({ showHelp }),
   playerPos: [0, 0, 0],
   setPlayerPos: (playerPos) => set({ playerPos }),
+  playerYaw: 0,
+  setPlayerYaw: (playerYaw) => set({ playerYaw }),
 }));

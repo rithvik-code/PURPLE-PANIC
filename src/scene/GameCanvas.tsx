@@ -1,12 +1,13 @@
-import { Suspense, useMemo, useRef } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getLevel } from '../game/levels';
 import { useGame } from '../store/gameStore';
 import { LevelWorld, worldFor } from './World';
 import { Interactables } from './Interactables';
 import { Player } from './Player';
-import { useFrame } from '@react-three/fiber';
+import { useInteraction } from '../store/interaction';
+import { useFrame, useThree } from '@react-three/fiber';
 
 function PurpleLight() {
   const ref = useRef<THREE.PointLight>(null);
@@ -17,10 +18,33 @@ function PurpleLight() {
   return <pointLight ref={ref} color="#B44AFF" intensity={16} distance={16} decay={1.4} />;
 }
 
+function Flashlight() {
+  const { camera, scene } = useThree();
+  const light = useRef<THREE.SpotLight>(null);
+  const target = useRef(new THREE.Object3D());
+  const on = useGame((s) => s.flashlight);
+  useEffect(() => {
+    scene.add(target.current);
+    return () => {
+      scene.remove(target.current);
+    };
+  }, [scene]);
+  useFrame(() => {
+    if (!on || !light.current) return;
+    light.current.position.copy(camera.position);
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    target.current.position.copy(camera.position).add(dir.multiplyScalar(9));
+    light.current.target = target.current;
+  });
+  if (!on) return null;
+  return <spotLight ref={light} color="#fff4e0" intensity={38} distance={16} angle={0.48} penumbra={0.55} decay={1.4} />;
+}
+
 function SceneLights({ level, purple }: { level: ReturnType<typeof getLevel>; purple: boolean }) {
   const { scene } = useThree();
   const baseFog = useMemo(() => new THREE.Color(level.palette.fog), [level.id]);
   const purpleFog = useMemo(() => new THREE.Color('#2a0f4a'), []);
+  const mood = useGame((s) => s.runMood);
   useFrame((state) => {
     const target = purple ? purpleFog : baseFog;
     const fog = scene.fog as THREE.FogExp2 | null;
@@ -32,11 +56,68 @@ function SceneLights({ level, purple }: { level: ReturnType<typeof getLevel>; pu
   });
   return (
     <>
-      <ambientLight color={purple ? '#a07aff' : level.palette.ambient} intensity={purple ? 1.3 : 1.1} />
+      <ambientLight color={purple ? '#a07aff' : mood > 0.35 ? '#c08a9a' : level.palette.ambient} intensity={purple ? 1.3 : 1.1 + mood * 0.18} />
+      <Flashlight />
       <hemisphereLight color={level.palette.accent} groundColor={level.palette.fog} intensity={purple ? 1.4 : 1.2} />
       {purple && <PurpleLight />}
     </>
   );
+}
+
+export function CoopView() {
+  const coop = useGame((s) => s.coop);
+  const levelId = useGame((s) => s.levelId);
+  const level = getLevel(levelId);
+  const pos = useInteraction((s) => s.playerPos);
+  if (!coop) return null;
+  return (
+    <div className="coop-view">
+      <Canvas dpr={[1, 1.3]} shadows={false} camera={{ fov: 66, near: 0.05, far: 80 }}>
+        <color attach="background" args={['#12061f']} />
+        <fogExp2 attach="fog" args={['#12061f', 0.05]} />
+        <ambientLight color="#b44aff" intensity={1.4} />
+        <hemisphereLight color="#ff4eaa" groundColor="#160a24" intensity={1.6} />
+        <LevelWorld level={level} quality="low" />
+        <CoopCamera pos={pos} />
+      </Canvas>
+      <div className="coop-label">P2 · HIDDEN LAYER · talk to each other</div>
+    </div>
+  );
+}
+
+function CoopCamera({ pos }: { pos: [number, number, number] }) {
+  const { camera } = useThree();
+  const yaw = useRef(0.6);
+  const pitch = useRef(0.25);
+  useEffect(() => {
+    const keys = new Set<string>();
+    const down = (e: KeyboardEvent) => {
+      const s = useGame.getState();
+      if (!s.coop) return;
+      keys.add(e.code);
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+    };
+    const up = (e: KeyboardEvent) => keys.delete(e.code);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    const timer = window.setInterval(() => {
+      if (keys.has('ArrowLeft')) yaw.current += 0.08;
+      if (keys.has('ArrowRight')) yaw.current -= 0.08;
+      if (keys.has('ArrowUp')) pitch.current = Math.max(-0.4, pitch.current - 0.05);
+      if (keys.has('ArrowDown')) pitch.current = Math.min(0.8, pitch.current + 0.05);
+    }, 40);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.clearInterval(timer);
+    };
+  }, []);
+  useFrame(() => {
+    const dist = 5;
+    camera.position.set(pos[0] + Math.sin(yaw.current) * dist, 1.8 + pitch.current * 4, pos[2] + Math.cos(yaw.current) * dist);
+    camera.lookAt(pos[0], 1.4, pos[2]);
+  });
+  return null;
 }
 
 function WorldContent({ levelId }: { levelId: number }) {

@@ -1,4 +1,5 @@
 import type { LevelSpec } from '../types';
+import { metaCache } from '../meta';
 
 export const level8: LevelSpec = {
   id: 8,
@@ -183,6 +184,7 @@ export const level8: LevelSpec = {
     },
   ],
   build(b) {
+    const meta = metaCache();
     // void floor and plinth
     b.room({ x: 0, z: 0, w: 40, d: 40, h: 14, floor: 'stone', floorColor: '#2a1e38', walls: 'void', wallColor: '#1a1028', ceiling: false, doors: [], zone: 'The Purple Dimension' });
     for (let i = 0; i < 64; i++) {
@@ -276,6 +278,32 @@ export const level8: LevelSpec = {
     b.interact({ id: 'l8-art-1', kind: 'artifact', pos: [-10.2, 0.9, -8.4], label: 'Take purple artifact', visual: 'artifact' });
     b.interact({ id: 'l8-art-2', kind: 'artifact', pos: [9.4, 1.1, 6.0], label: 'Take purple artifact', visual: 'artifact' });
     b.interact({ id: 'l8-art-3', kind: 'artifact', pos: [0.4, 3.6, -13.4], label: 'Take purple artifact', visual: 'artifact', hidden: true });
+
+    // layer 2: only visible under purple vision
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.4;
+      b.solid([Math.cos(a) * 20, 0.05, Math.sin(a) * 20], [4.4, 0.1, 1.2], 'marble', { collide: false, color: '#5a2a86', layer: 2, rotY: -a });
+      b.prop('pillar', [Math.cos(a) * 20, 0, Math.sin(a) * 20], 0, { color: '#B44AFF', layer: 2 });
+    }
+    b.prop('stairs', [0, 0, -12], 0, { color: '#B44AFF', layer: 2 });
+    b.solid([0, 3.2, -12], [6, 0.3, 3], 'stone', { collide: false, color: '#3a2050', layer: 2 });
+
+    // the room assembles itself from your run
+    const assembled = [
+      ['the hotel key', 1, '#c8a050'],
+      ['the setlist', 2, '#ff4eaa'],
+      ['page 108', 3, '#d8c8a8'],
+      ['the travel map', 4, '#35d9e8'],
+      ['the membership card', 5, '#ff4eaa'],
+      ['the memory bottle', 6, '#b44aff'],
+      ['the access log', 7, '#35d9e8'],
+    ] as const;
+    assembled.forEach(([label, floor, color], i) => {
+      const a = (i / assembled.length) * Math.PI * 2;
+      b.solid([Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2], [0.9, 0.7, 0.9], 'stone', { collide: false, color: '#3a2c4c' });
+      b.prop('decor', [Math.cos(a) * 5.2, 0.9, Math.sin(a) * 5.2], -a, { variant: i % 3, color, scale: 0.7 });
+    });
+    b.interact({ id: 'l8-assembly', kind: 'inspect', pos: [5.2, 0.9, 0], label: `Read the plinth for floor 0${meta.stats.levels || 1}`, visual: 'note', clue: `The dimension assembled ${meta.stats.solved} solved questions, ${meta.stats.attempts} mistakes and ${meta.photos.length} photographs. It remembers every floor you finished.` });
 
     b.zone({ id: 'The Purple Dimension', name: 'The Purple Dimension', x: 0, z: 0, w: 40, d: 40 });
     b.zone({ id: 'Floating Platform', name: 'Floating Platform', x: -10, z: -8, w: 6, d: 6 });
